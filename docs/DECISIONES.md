@@ -1,29 +1,31 @@
-# Decisiones técnicas del proyecto
+# Decisiones del proyecto
 
-## 2026-09-06 Stack inicial
+## Identidad y autenticación
 
-Se adopta como base de trabajo:
+- Se conservan `Usuario`, `Empleado` y `Dueno`; no se agrega una entidad `Cuenta` por el momento.
+- El inicio de sesión requiere `tipoCuenta`: `Cliente`, `Empleado` o `Dueno`.
+- El JWT identifica el tipo de cuenta y su ID mediante `tipoCuenta`, `idCuenta`, `sub`, `email` y `rol`.
+- Los emails se normalizan quitando espacios y convirtiéndolos a minúsculas.
+- Las cuentas inactivas no pueden iniciar sesión y los tokens se validan contra el estado actual de la cuenta.
+- El inicio de sesión limita los intentos fallidos durante un período de tiempo.
+- El secreto JWT debe permanecer en `.env` y no debe subirse a Git.
 
-- Node.js + TypeScript + NestJS para el backend.
-- Prisma como ORM y herramienta de migraciones.
-- MySQL en Docker Compose para desarrollo.
-- React Native + Expo para la aplicación móvil.
-- React + TypeScript para el panel web.
+## Roles y permisos
 
-## Interfaces
+- Los roles son `Cliente`, `Empleado` y `Dueno`.
+- No se utiliza `Administrador` como alias de `Dueno`; el dueño representa al administrador del parking.
+- Las rutas protegidas validan autenticación y permisos según el rol y el recurso solicitado.
+- Cada dueño administra únicamente sus playas.
+- Un cliente solo puede consultar y modificar sus propios datos y vehículos.
 
-Se utilizará una aplicación móvil con pantallas según el rol: Usuario/Cliente, Empleado y Administrador/Dueño/Gerente.
+## Reservas y cocheras
 
-También se desarrollará un panel web adaptable para la gestión detallada del Empleado y del Administrador/Dueño/Gerente.
+- Una reserva futura no modifica el estado operativo de la cochera ni aparece en el mapa general.
+- Durante el proceso de reserva, el sistema debe impedir seleccionar una cochera reservada en el período elegido y mostrarla como no disponible para ese período.
+- Los estados operativos de la cochera son `Disponible`, `Ocupado` y `FueraDeServicio`.
 
-## Conectividad
+## Base de datos y configuración
 
-La primera versión funcionará principalmente en línea. Se contemplará una mejora posterior para permitir al Empleado registrar operaciones temporalmente sin conexión y sincronizarlas cuando se restablezca la red.
-
-## Reserva y Cochera
-
-Una reserva futura no modifica el estado operativo de la Cochera ni aparece en el mapa general. Durante el proceso de reserva, el sistema debe impedir seleccionar una Cochera reservada en el período elegido y mostrarla como no disponible para ese período.
-
-## Autenticación inicial
-
-El inicio de sesión buscará el email en las entidades Usuario, Empleado y Dueno, en ese orden. No se agregará una entidad Cuenta por el momento. El backend devolverá el rol correspondiente para aplicar los permisos del sistema.
+- MySQL se ejecuta mediante Docker.
+- El puerto de ejemplo del equipo es `3308`; cada desarrollador puede usar otro puerto si existe un conflicto local, actualizando su `.env`.
+- Las migraciones de Prisma son la fuente de verdad para modificar la estructura de la base de datos.
