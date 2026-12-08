@@ -17,11 +17,17 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ActualizarCocheraDto } from './dto/actualizar-cochera.dto';
 import { CrearCocheraDto } from './dto/crear-cochera.dto';
 import { ListaCocherasQueryDto } from './dto/lista-cocheras-query.dto';
+import { DisponibilidadReservaDto } from './dto/disponibilidad-reserva.dto';
 import { CocherasService } from './cocheras.service';
 
 @Controller('playas/:playaId/cocheras')
 export class CocherasController {
   constructor(private readonly cocheras: CocherasService) {}
+
+  @Get('mapa')
+  mapa(@Param('playaId', ParseIntPipe) playaId: number) {
+    return this.cocheras.mapaPublico(playaId);
+  }
 
   @Get('disponibles')
   disponibles(
@@ -29,6 +35,14 @@ export class CocherasController {
     @Query() pagina: ListaCocherasQueryDto,
   ) {
     return this.cocheras.disponibles(playaId, pagina);
+  }
+
+  @Get('disponibles-reserva')
+  disponiblesParaReserva(
+    @Param('playaId', ParseIntPipe) playaId: number,
+    @Query() consulta: DisponibilidadReservaDto,
+  ) {
+    return this.cocheras.disponiblesParaReserva(playaId, consulta);
   }
 
   @Get()

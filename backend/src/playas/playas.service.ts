@@ -28,11 +28,13 @@ export class PlayasService {
         id: true,
         nombre: true,
         direccion: true,
+        ciudad: true,
         telefono: true,
         horaApertura: true,
         horaCierre: true,
         capacidad: true,
         permiteReservas: true,
+        abierta24Horas: true,
         _count: { select: { cocheras: true } },
       },
       orderBy: { id: 'asc' },
@@ -47,16 +49,43 @@ export class PlayasService {
         id: true,
         nombre: true,
         direccion: true,
+        ciudad: true,
         telefono: true,
         horaApertura: true,
         horaCierre: true,
         capacidad: true,
         permiteReservas: true,
+        abierta24Horas: true,
         _count: { select: { cocheras: true } },
       },
     });
     if (!playa) throw new NotFoundException('Playa no encontrada');
     return this.formatoPublico(playa);
+  }
+
+  async cocherasDisponiblesPorCiudad(ciudad: string) {
+    const nombreCiudad = ciudad?.trim();
+    if (!nombreCiudad) throw new UnprocessableEntityException('Indicá una ciudad para buscar cocheras');
+    const cocheras = await this.prisma.cochera.findMany({
+      where: { estado: 'Disponible', playa: { ciudad: { equals: nombreCiudad } } },
+      orderBy: [{ idPlaya: 'asc' }, { numero: 'asc' }],
+      select: {
+        id: true, numero: true, tipoVehiculo: true, ubicacion: true,
+        playa: { select: {
+          id: true, nombre: true, direccion: true, ciudad: true, telefono: true,
+          horaApertura: true, horaCierre: true, abierta24Horas: true,
+          permiteReservas: true, capacidad: true,
+        } },
+      },
+    });
+    return cocheras.map(({ playa, ...cochera }) => ({
+      ...cochera,
+      playa: {
+        ...playa,
+        horaApertura: dateAHora(playa.horaApertura),
+        horaCierre: dateAHora(playa.horaCierre),
+      },
+    }));
   }
 
   async listarAutorizadas(identity: DatosToken) {
@@ -67,11 +96,13 @@ export class PlayasService {
           id: true,
           nombre: true,
           direccion: true,
+          ciudad: true,
           telefono: true,
           horaApertura: true,
           horaCierre: true,
           capacidad: true,
           permiteReservas: true,
+          abierta24Horas: true,
           _count: { select: { cocheras: true } },
         },
         orderBy: { id: 'asc' },
@@ -100,11 +131,21 @@ export class PlayasService {
         id: true,
         nombre: true,
         direccion: true,
+        ciudad: true,
         telefono: true,
         horaApertura: true,
         horaCierre: true,
         capacidad: true,
         permiteReservas: true,
+        abierta24Horas: true,
+        requiereSena: true,
+        porcentajeSena: true,
+        anticipacionMinimaMinutos: true,
+        anticipacionMaximaDias: true,
+        duracionMinimaMinutos: true,
+        duracionMaximaMinutos: true,
+        toleranciaLlegadaMinutos: true,
+        margenReservasMinutos: true,
       },
     });
     if (!playa) throw new NotFoundException('Playa no encontrada');
@@ -125,27 +166,48 @@ export class PlayasService {
   }
 
   async crear(identity: DatosToken, dto: CrearPlayaDto) {
-    this.validarHorario(dto.horaApertura, dto.horaCierre);
+    this.validarHorario(dto.horaApertura, dto.horaCierre, dto.abierta24Horas ?? false);
+    this.validarReglas(dto);
     const playa = await this.prisma.playaEstacionamiento.create({
       data: {
         nombre: dto.nombre,
         direccion: dto.direccion,
+        ciudad: dto.ciudad ?? 'Santa Fe',
         telefono: dto.telefono,
         horaApertura: horaADate(dto.horaApertura),
         horaCierre: horaADate(dto.horaCierre),
         capacidad: dto.capacidad,
         permiteReservas: dto.permiteReservas,
+        abierta24Horas: dto.abierta24Horas,
+        requiereSena: dto.requiereSena,
+        porcentajeSena: dto.porcentajeSena,
+        anticipacionMinimaMinutos: dto.anticipacionMinimaMinutos,
+        anticipacionMaximaDias: dto.anticipacionMaximaDias,
+        duracionMinimaMinutos: dto.duracionMinimaMinutos,
+        duracionMaximaMinutos: dto.duracionMaximaMinutos,
+        toleranciaLlegadaMinutos: dto.toleranciaLlegadaMinutos,
+        margenReservasMinutos: dto.margenReservasMinutos,
         idDueno: identity.idCuenta,
       },
       select: {
         id: true,
         nombre: true,
         direccion: true,
+        ciudad: true,
         telefono: true,
         horaApertura: true,
         horaCierre: true,
         capacidad: true,
         permiteReservas: true,
+        abierta24Horas: true,
+        requiereSena: true,
+        porcentajeSena: true,
+        anticipacionMinimaMinutos: true,
+        anticipacionMaximaDias: true,
+        duracionMinimaMinutos: true,
+        duracionMaximaMinutos: true,
+        toleranciaLlegadaMinutos: true,
+        margenReservasMinutos: true,
       },
     });
     return this.formatoPublico(playa);
@@ -162,6 +224,13 @@ export class PlayasService {
             capacidad: true,
             horaApertura: true,
             horaCierre: true,
+            abierta24Horas: true,
+            requiereSena: true,
+            porcentajeSena: true,
+            anticipacionMinimaMinutos: true,
+            anticipacionMaximaDias: true,
+            duracionMinimaMinutos: true,
+            duracionMaximaMinutos: true,
             _count: { select: { cocheras: true } },
           },
         });
@@ -169,7 +238,24 @@ export class PlayasService {
 
         const horaApertura = dto.horaApertura ?? dateAHora(actual.horaApertura);
         const horaCierre = dto.horaCierre ?? dateAHora(actual.horaCierre);
-        this.validarHorario(horaApertura, horaCierre);
+        this.validarHorario(horaApertura, horaCierre, dto.abierta24Horas ?? actual.abierta24Horas);
+        const requiereSena = dto.requiereSena ?? actual.requiereSena;
+        const porcentajeSena = dto.porcentajeSena ?? actual.porcentajeSena?.toNumber();
+        if (requiereSena && (porcentajeSena === undefined || porcentajeSena === null)) {
+          throw new UnprocessableEntityException('Indicá el porcentaje de seña si la playa la requiere');
+        }
+        if (dto.duracionMinimaMinutos !== undefined || dto.duracionMaximaMinutos !== undefined) {
+          const minima = dto.duracionMinimaMinutos ?? actual.duracionMinimaMinutos;
+          const maxima = dto.duracionMaximaMinutos ?? actual.duracionMaximaMinutos;
+          if (minima > maxima) {
+            throw new UnprocessableEntityException('La duración mínima no puede superar la duración máxima');
+          }
+        }
+        const anticipacionMinima = dto.anticipacionMinimaMinutos ?? actual.anticipacionMinimaMinutos;
+        const anticipacionMaxima = dto.anticipacionMaximaDias ?? actual.anticipacionMaximaDias;
+        if (anticipacionMinima > anticipacionMaxima * 1440) {
+          throw new UnprocessableEntityException('La anticipación mínima supera la anticipación máxima');
+        }
         if (dto.capacidad !== undefined && dto.capacidad < actual._count.cocheras) {
           throw new ConflictException('La capacidad no puede ser menor a las cocheras existentes');
         }
@@ -185,11 +271,21 @@ export class PlayasService {
             id: true,
             nombre: true,
             direccion: true,
+            ciudad: true,
             telefono: true,
             horaApertura: true,
             horaCierre: true,
             capacidad: true,
             permiteReservas: true,
+            abierta24Horas: true,
+            requiereSena: true,
+            porcentajeSena: true,
+            anticipacionMinimaMinutos: true,
+            anticipacionMaximaDias: true,
+            duracionMinimaMinutos: true,
+            duracionMaximaMinutos: true,
+            toleranciaLlegadaMinutos: true,
+            margenReservasMinutos: true,
           },
         });
         return this.formatoPublico(playa);
@@ -198,11 +294,26 @@ export class PlayasService {
     );
   }
 
-  private validarHorario(apertura: string, cierre: string): void {
-    if (apertura >= cierre) {
+  private validarHorario(apertura: string, cierre: string, abierta24Horas: boolean): void {
+    if (!abierta24Horas && apertura === cierre) {
       throw new UnprocessableEntityException(
-        'La hora de apertura debe ser anterior a la hora de cierre del mismo día',
+        'La apertura y el cierre deben ser distintos; para abrir todo el día activá abierta24Horas',
       );
+    }
+  }
+
+  private validarReglas(dto: CrearPlayaDto): void {
+    if (dto.requiereSena && dto.porcentajeSena === undefined) {
+      throw new UnprocessableEntityException('Indicá el porcentaje de seña si la playa la requiere');
+    }
+    if (
+      dto.duracionMinimaMinutos !== undefined && dto.duracionMaximaMinutos !== undefined &&
+      dto.duracionMinimaMinutos > dto.duracionMaximaMinutos
+    ) {
+      throw new UnprocessableEntityException('La duración mínima no puede superar la duración máxima');
+    }
+    if ((dto.anticipacionMinimaMinutos ?? 0) > (dto.anticipacionMaximaDias ?? 30) * 1440) {
+      throw new UnprocessableEntityException('La anticipación mínima supera la anticipación máxima');
     }
   }
 

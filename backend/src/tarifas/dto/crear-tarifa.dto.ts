@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
+import { TipoVehiculo } from '@prisma/client';
 
 export class CrearTarifaDto {
   @IsString()
@@ -12,4 +13,19 @@ export class CrearTarifaDto {
   @IsString()
   @Matches(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/)
   precioHora: string;
+
+  @IsEnum(TipoVehiculo)
+  tipoVehiculo: TipoVehiculo;
+
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  horaInicio: string;
+
+  @IsString()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  horaFin: string;
+
+  @IsString()
+  @Matches(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/)
+  precioFraccion15: string;
 }

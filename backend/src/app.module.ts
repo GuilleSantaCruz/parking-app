@@ -11,6 +11,9 @@ import { EmpleadosModule } from './empleados/empleados.module';
 import { VehiculosModule } from './vehiculos/vehiculos.module';
 import { TarifasModule } from './tarifas/tarifas.module';
 import { CocherasModule } from './cocheras/cocheras.module';
+import { ReservasModule } from './reservas/reservas.module';
+import { CamarasModule } from './camaras/camaras.module';
+import { NotificacionesModule } from './notificaciones/notificaciones.module';
 
 @Module({
   imports: [
@@ -43,6 +46,9 @@ import { CocherasModule } from './cocheras/cocheras.module';
     VehiculosModule,
     TarifasModule,
     CocherasModule,
+    ReservasModule,
+    CamarasModule,
+    NotificacionesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

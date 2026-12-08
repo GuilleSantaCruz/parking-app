@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "binary"
 }
 
 datasource db {
@@ -109,19 +110,29 @@ model Dueno {
 }
 
 model PlayaEstacionamiento {
-  id              Int        @id @default(autoincrement()) @map("id_playa")
-  nombre          String     @db.VarChar(30)
-  direccion       String     @db.VarChar(60)
-  telefono        String     @db.VarChar(20)
-  horaApertura    DateTime   @map("hora_apertura") @db.Time(0)
-  horaCierre      DateTime   @map("hora_cierre") @db.Time(0)
-  capacidad       Int
-  permiteReservas Boolean    @default(false) @map("permite_reservas")
-  idDueno         Int        @map("id_dueno")
-  dueno           Dueno      @relation(fields: [idDueno], references: [id])
-  empleados       Empleado[]
-  cocheras        Cochera[]
-  tarifas         Tarifa[]
+  id                        Int        @id @default(autoincrement()) @map("id_playa")
+  nombre                    String     @db.VarChar(30)
+  direccion                 String     @db.VarChar(60)
+  ciudad                    String     @default("Santa Fe") @db.VarChar(40)
+  telefono                  String     @db.VarChar(20)
+  horaApertura              DateTime   @map("hora_apertura") @db.Time(0)
+  horaCierre                DateTime   @map("hora_cierre") @db.Time(0)
+  capacidad                 Int
+  permiteReservas           Boolean    @default(false) @map("permite_reservas")
+  abierta24Horas            Boolean    @default(false) @map("abierta_24_horas")
+  requiereSena              Boolean    @default(false) @map("requiere_sena")
+  porcentajeSena            Decimal?   @map("porcentaje_sena") @db.Decimal(5, 2)
+  anticipacionMinimaMinutos Int        @default(0) @map("anticipacion_minima_minutos")
+  anticipacionMaximaDias    Int        @default(30) @map("anticipacion_maxima_dias")
+  duracionMinimaMinutos     Int        @default(15) @map("duracion_minima_minutos")
+  duracionMaximaMinutos     Int        @default(1440) @map("duracion_maxima_minutos")
+  toleranciaLlegadaMinutos  Int        @default(15) @map("tolerancia_llegada_minutos")
+  margenReservasMinutos     Int        @default(15) @map("margen_reservas_minutos")
+  idDueno                   Int        @map("id_dueno")
+  dueno                     Dueno      @relation(fields: [idDueno], references: [id])
+  empleados                 Empleado[]
+  cocheras                  Cochera[]
+  tarifas                   Tarifa[]
 
   @@map("PlayaEstacionamiento")
 }
@@ -150,9 +161,9 @@ model Cochera {
   estado       EstadoCochera        @default(Disponible)
   ubicacion    String               @db.VarChar(30)
   idPlaya      Int                  @map("id_playa")
-  idTarifa     Int                  @map("id_tarifa")
+  idTarifa     Int?                 @map("id_tarifa")
   playa        PlayaEstacionamiento @relation(fields: [idPlaya], references: [id])
-  tarifa       Tarifa               @relation(fields: [idTarifa], references: [id])
+  tarifa       Tarifa?              @relation(fields: [idTarifa], references: [id])
   reservas     Reserva[]
   estadias     Estadia[]
 
@@ -161,50 +172,62 @@ model Cochera {
 }
 
 model Tarifa {
-  id          Int                  @id @default(autoincrement()) @map("id_tarifa")
-  descripcion String               @db.VarChar(30)
-  precioHora  Decimal              @map("precio_hora") @db.Decimal(10, 2)
-  idPlaya     Int                  @map("id_playa")
-  playa       PlayaEstacionamiento @relation(fields: [idPlaya], references: [id])
-  cocheras    Cochera[]
+  id               Int                  @id @default(autoincrement()) @map("id_tarifa")
+  descripcion      String               @db.VarChar(30)
+  tipoVehiculo     TipoVehiculo?        @map("tipo_vehiculo")
+  horaInicio       DateTime?            @map("hora_inicio") @db.Time(0)
+  horaFin          DateTime?            @map("hora_fin") @db.Time(0)
+  precioHora       Decimal              @map("precio_hora") @db.Decimal(10, 2)
+  precioFraccion15 Decimal?             @map("precio_fraccion_15") @db.Decimal(10, 2)
+  idPlaya          Int                  @map("id_playa")
+  playa            PlayaEstacionamiento @relation(fields: [idPlaya], references: [id])
+  cocheras         Cochera[]
 
   @@map("Tarifa")
 }
 
 model Reserva {
-  id             Int           @id @default(autoincrement()) @map("id_reserva")
-  fechaReserva   DateTime      @default(now()) @map("fecha_reserva")
+  id             Int            @id @default(autoincrement()) @map("id_reserva")
+  fechaReserva   DateTime       @default(now()) @map("fecha_reserva")
   ingreso        DateTime
-  salidaEstimada DateTime      @map("salida_estimada")
-  montoSena      Decimal       @map("monto_sena") @db.Decimal(10, 2)
-  estado         EstadoReserva @default(Pendiente)
-  idUsuario      Int           @map("id_usuario")
-  idVehiculo     Int           @map("id_vehiculo")
-  idCochera      Int           @map("id_cochera")
-  usuario        Usuario       @relation(fields: [idUsuario], references: [id])
-  vehiculo       Vehiculo      @relation(fields: [idVehiculo], references: [id])
-  cochera        Cochera       @relation(fields: [idCochera], references: [id])
+  salidaEstimada DateTime       @map("salida_estimada")
+  montoEstimado  Decimal?       @map("monto_estimado") @db.Decimal(10, 2)
+  porcentajeSena Decimal?       @map("porcentaje_sena") @db.Decimal(5, 2)
+  montoSena      Decimal        @map("monto_sena") @db.Decimal(10, 2)
+  vencePagoSena  DateTime?      @map("vence_pago_sena")
+  estado         EstadoReserva  @default(Pendiente)
+  idUsuario      Int            @map("id_usuario")
+  idVehiculo     Int            @map("id_vehiculo")
+  idCochera      Int            @map("id_cochera")
+  usuario        Usuario        @relation(fields: [idUsuario], references: [id])
+  vehiculo       Vehiculo       @relation(fields: [idVehiculo], references: [id])
+  cochera        Cochera        @relation(fields: [idCochera], references: [id])
   pagos          Pago[]
+  notificaciones Notificacion[]
 
   @@index([idCochera, ingreso, salidaEstimada])
   @@map("Reserva")
 }
 
 model Estadia {
-  id           Int           @id @default(autoincrement()) @map("id_estadia")
-  fechaIngreso DateTime      @map("fecha_ingreso")
-  fechaSalida  DateTime?     @map("fecha_salida")
-  montoTotal   Decimal?      @map("monto_total") @db.Decimal(10, 2)
-  estado       EstadoEstadia @default(Activa)
-  idUsuario    Int           @map("id_usuario")
-  idVehiculo   Int           @map("id_vehiculo")
-  idCochera    Int           @map("id_cochera")
-  idEmpleado   Int?          @map("id_empleado")
-  usuario      Usuario       @relation(fields: [idUsuario], references: [id])
-  vehiculo     Vehiculo      @relation(fields: [idVehiculo], references: [id])
-  cochera      Cochera       @relation(fields: [idCochera], references: [id])
-  empleado     Empleado?     @relation(fields: [idEmpleado], references: [id])
-  pagos        Pago[]
+  id                  Int           @id @default(autoincrement()) @map("id_estadia")
+  fechaIngreso        DateTime      @map("fecha_ingreso")
+  fechaSalida         DateTime?     @map("fecha_salida")
+  patente             String?       @map("patente_vehiculo") @db.VarChar(15)
+  confianzaPatente    Decimal?      @map("confianza_patente") @db.Decimal(5, 4)
+  requiereRevision    Boolean       @default(false) @map("requiere_revision")
+  identificadorCamara String?       @map("identificador_camara") @db.VarChar(40)
+  montoTotal          Decimal?      @map("monto_total") @db.Decimal(10, 2)
+  estado              EstadoEstadia @default(Activa)
+  idUsuario           Int?          @map("id_usuario")
+  idVehiculo          Int?          @map("id_vehiculo")
+  idCochera           Int           @map("id_cochera")
+  idEmpleado          Int?          @map("id_empleado")
+  usuario             Usuario?      @relation(fields: [idUsuario], references: [id])
+  vehiculo            Vehiculo?     @relation(fields: [idVehiculo], references: [id])
+  cochera             Cochera       @relation(fields: [idCochera], references: [id])
+  empleado            Empleado?     @relation(fields: [idEmpleado], references: [id])
+  pagos               Pago[]
 
   @@index([idVehiculo, estado])
   @@map("Estadia")
@@ -234,7 +257,10 @@ model Notificacion {
   fechaEnvio DateTime @map("fecha_envio")
   leida      Boolean  @default(false)
   idUsuario  Int      @map("id_usuario")
+  idReserva  Int?     @map("id_reserva")
   usuario    Usuario  @relation(fields: [idUsuario], references: [id])
+  reserva    Reserva? @relation(fields: [idReserva], references: [id])
 
+  @@unique([idReserva, tipo])
   @@map("Notificacion")
 }

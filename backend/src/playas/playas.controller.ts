@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,11 @@ export class PlayasController {
   @Get('publicas')
   listarPublicas() {
     return this.playas.listarPublicas();
+  }
+
+  @Get('cocheras-disponibles')
+  cocherasDisponiblesPorCiudad(@Query('ciudad') ciudad: string) {
+    return this.playas.cocherasDisponiblesPorCiudad(ciudad);
   }
 
   @Get('publicas/:id')

@@ -8,6 +8,8 @@ import {
   Max,
   MaxLength,
   Min,
+  IsOptional,
+  IsNumber,
 } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -25,6 +27,13 @@ export class CrearPlayaDto {
   @MaxLength(60)
   @Transform(trim)
   direccion: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  @Transform(trim)
+  ciudad?: string;
 
   @IsString()
   @Matches(/^\+?[0-9 ()-]{7,20}$/)
@@ -44,4 +53,31 @@ export class CrearPlayaDto {
 
   @IsBoolean()
   permiteReservas: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  abierta24Horas?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  requiereSena?: boolean;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(100)
+  porcentajeSena?: number;
+
+  @IsOptional() @IsInt() @Min(0) @Max(525600)
+  anticipacionMinimaMinutos?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(365)
+  anticipacionMaximaDias?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(1440)
+  duracionMinimaMinutos?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10080)
+  duracionMaximaMinutos?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1440)
+  toleranciaLlegadaMinutos?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1440)
+  margenReservasMinutos?: number;
 }

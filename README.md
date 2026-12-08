@@ -4,12 +4,12 @@ Proyecto académico de gestión de estacionamientos. Esta carpeta conserva la ba
 
 ## Arquitectura acordada
 
-- Aplicación web responsive con React y TypeScript.
+- Aplicación web responsive con React y TypeScript (primer recorrido del cliente en desarrollo).
 - API REST con NestJS y TypeScript.
 - MySQL 8.4, Prisma y Docker Compose.
 - Tres perfiles: cliente, empleado y dueño.
 
-`mobile/` se conserva por historial, pero no está dentro del alcance vigente. `web/` todavía no contiene una interfaz implementada.
+`mobile/` se conserva por historial; el primer objetivo es terminar la web responsive y evaluar una PWA al final. Ya existe una primera pantalla operativa para empleados y dueños; la configuración completa del parking y la gestión avanzada del dueño siguen pendientes.
 
 ## Requisitos
 
@@ -56,6 +56,18 @@ Proyecto académico de gestión de estacionamientos. Esta carpeta conserva la ba
    ```
 
    API: `http://localhost:3000`. Comprobar `GET /health`; debe responder `status: ok` y `database: connected`.
+
+6. Iniciar la aplicación web en otra terminal:
+
+   ```powershell
+   Set-Location web
+   npm.cmd ci
+   npm.cmd run dev
+   ```
+
+   Abrir `http://localhost:5173`. Vite envía las llamadas `/api` al backend de `http://localhost:3000`; si configuraste otro puerto para Nest, actualizar el destino `target` en `web/vite.config.ts`.
+
+   El front permite explorar playas públicas y abrir la ficha de cada parking, donde se muestran horarios, tarifas y cocheras disponibles en ese momento. También permite registrar clientes y vehículos, consultar disponibilidad por horario, revisar el presupuesto, reservar y simular la seña. El cliente puede cancelar reservas, consultar notificaciones e historial y simular el pago digital de una estadía. Empleados y dueños tienen áreas separadas para resumen, cocheras, cámaras e ingresos/egresos y reservas; pueden registrar pagos en efectivo de visitantes. El panel mantiene una advertencia para verificar físicamente la ocupación y exige marcar esa verificación al confirmar manualmente un ingreso. Falta completar la configuración administrativa del dueño y pulir varios flujos.
 
 ## Comprobaciones
 
@@ -114,8 +126,11 @@ Los endpoints de gestión requieren Bearer JWT. La identidad del propietario/cli
 - Vehículos: `GET/POST /vehiculos`, `GET/PATCH /vehiculos/:id` (solo titular).
 - Tarifas: `GET/POST /playas/:playaId/tarifas`, `PATCH /playas/:playaId/tarifas/:tarifaId`. Los precios se envían como string decimal, por ejemplo `"12.50"`.
 - Cocheras: `GET /playas/:playaId/cocheras` para dueño/empleado asignado; `GET /playas/:playaId/cocheras/disponibles` es público; alta y edición requieren dueño. Los listados aceptan `limite` y `cursor`.
+- Reservas: `POST /reservas/presupuesto` calcula el importe estimado antes de confirmar; `POST /reservas`, `GET /reservas/me`, `GET /reservas/:id`, `POST /reservas/:id/pago-sena`, `POST /reservas/:id/cancelar`; gestión de playa mediante `GET /playas/:playaId/reservas` y `POST /playas/:playaId/reservas/:id/cancelar`.
+- Cámaras y estadías: simulación de ingreso/egreso en `/playas/:playaId/camaras`, revisión de ingresos pendientes y confirmación manual cuando la patente no se detecta con confianza suficiente; historial y pago simulado en `/estadias/me` y `/estadias/:id/pago-simulado`. El pago en efectivo se registra desde la ruta de playa del empleado.
+- Notificaciones de cliente: `GET /notificaciones/me`, `PATCH /notificaciones/:id/leida` y `POST /notificaciones/me/leidas`. El servidor genera avisos al confirmar, cancelar o vencer una reserva y un recordatorio dentro de las 48 horas previas.
 
-No hay borrado físico de entidades ligadas a historial. Empleados se desactivan; playas, tarifas, vehículos y cocheras se conservan para proteger sus relaciones. La API no implementa todavía reservas ni altas/egresos de estadías.
+No hay borrado físico de entidades ligadas a historial. Empleados se desactivan; playas, tarifas, vehículos y cocheras se conservan para proteger sus relaciones. La interfaz React todavía no está implementada; debe mostrar al personal la advertencia de verificar físicamente la ocupación, aunque el ingreso haya sido confirmado por cámara.
 
 El guard vuelve a consultar tipo, email y estado de la cuenta en cada petición protegida. El límite de login es de cinco intentos fallidos por IP, email y perfil cada 15 minutos; actualmente vive en memoria de una instancia. Consultar [docs/DECISIONES.md](docs/DECISIONES.md) y [docs/ETAPA_2_SEGURIDAD.md](docs/ETAPA_2_SEGURIDAD.md) para alcance y pendientes.
 

@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthorizationService } from '../auth/authorization.service';
@@ -10,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarCocheraDto } from './dto/actualizar-cochera.dto';
 import { CrearCocheraDto } from './dto/crear-cochera.dto';
 import { ListaCocherasQueryDto } from './dto/lista-cocheras-query.dto';
+import { DisponibilidadReservaDto } from './dto/disponibilidad-reserva.dto';
 
 @Injectable()
 export class CocherasService {
@@ -21,6 +23,64 @@ export class CocherasService {
   async disponibles(playaId: number, pagina: ListaCocherasQueryDto) {
     await this.exigirPlaya(playaId);
     return this.listadoPaginado(playaId, 'Disponible', pagina);
+  }
+
+  async mapaPublico(playaId: number) {
+    await this.exigirPlaya(playaId);
+    return this.prisma.cochera.findMany({
+      where: { idPlaya: playaId },
+      orderBy: { numero: 'asc' },
+      select: { id: true, numero: true, tipoVehiculo: true, estado: true, ubicacion: true },
+    });
+  }
+
+  async disponiblesParaReserva(playaId: number, consulta: DisponibilidadReservaDto) {
+    const ingreso = new Date(consulta.ingreso);
+    const salida = new Date(consulta.salidaEstimada);
+    if (!Number.isFinite(ingreso.getTime()) || !Number.isFinite(salida.getTime()) || salida <= ingreso) {
+      throw new ConflictException('El intervalo de reserva no es válido');
+    }
+    const playa = await this.prisma.playaEstacionamiento.findUnique({
+      where: { id: playaId },
+      select: {
+        id: true, permiteReservas: true, margenReservasMinutos: true,
+        abierta24Horas: true, horaApertura: true, horaCierre: true,
+        duracionMinimaMinutos: true, duracionMaximaMinutos: true,
+        anticipacionMinimaMinutos: true, anticipacionMaximaDias: true,
+      },
+    });
+    if (!playa) throw new NotFoundException('Playa no encontrada');
+    if (!playa.permiteReservas) return [];
+    const duracion = Math.ceil((salida.getTime() - ingreso.getTime()) / 60_000);
+    if (duracion < playa.duracionMinimaMinutos || duracion > playa.duracionMaximaMinutos) return [];
+    const ahora = Date.now();
+    if (ingreso.getTime() < ahora + playa.anticipacionMinimaMinutos * 60_000 ||
+        ingreso.getTime() > ahora + playa.anticipacionMaximaDias * 24 * 60 * 60_000) return [];
+    if (!playa.abierta24Horas && !this.dentroDeHorario(ingreso, salida, playa.horaApertura, playa.horaCierre)) {
+      throw new UnprocessableEntityException('El intervalo está fuera del horario de atención de la playa');
+    }
+
+    const margen = playa.margenReservasMinutos * 60_000;
+    return this.prisma.cochera.findMany({
+      where: {
+        idPlaya: playaId,
+        estado: 'Disponible',
+        ...(consulta.tipoVehiculo ? { tipoVehiculo: consulta.tipoVehiculo } : {}),
+        reservas: {
+          none: {
+            estado: { in: ['Pendiente', 'Confirmada'] },
+            OR: [
+              { estado: 'Confirmada' },
+              { estado: 'Pendiente', vencePagoSena: { gt: new Date() } },
+            ],
+            ingreso: { lt: new Date(salida.getTime() + margen) },
+            salidaEstimada: { gt: new Date(ingreso.getTime() - margen) },
+          },
+        },
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true, numero: true, tipoVehiculo: true, estado: true, ubicacion: true },
+    });
   }
 
   async listar(identity: DatosToken, playaId: number, pagina: ListaCocherasQueryDto) {
@@ -93,18 +153,20 @@ export class CocherasService {
           if (total >= playa.capacidad) {
             throw new ConflictException('La capacidad declarada de la playa ya está completa');
           }
-          const tarifa = await tx.tarifa.findFirst({
-            where: { id: dto.tarifaId, idPlaya: playaId },
-            select: { id: true },
-          });
-          if (!tarifa) throw new ConflictException('La tarifa debe pertenecer a la misma playa');
+          if (dto.tarifaId !== undefined) {
+            const tarifa = await tx.tarifa.findFirst({
+              where: { id: dto.tarifaId, idPlaya: playaId },
+              select: { id: true },
+            });
+            if (!tarifa) throw new ConflictException('La tarifa debe pertenecer a la misma playa');
+          }
           return tx.cochera.create({
             data: {
               numero: dto.numero,
               tipoVehiculo: dto.tipoVehiculo,
               ubicacion: dto.ubicacion,
               idPlaya: playaId,
-              idTarifa: tarifa.id,
+              ...(dto.tarifaId !== undefined ? { idTarifa: dto.tarifaId } : {}),
             },
             select: this.camposPublicos(),
           });
@@ -211,5 +273,27 @@ export class CocherasService {
 
   private esDuplicado(error: unknown): boolean {
     return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+  }
+
+  private dentroDeHorario(ingreso: Date, salida: Date, aperturaFecha: Date, cierreFecha: Date): boolean {
+    const minutoDelDia = (fecha: Date) => {
+      const partes = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).formatToParts(fecha);
+      return Number(partes.find((parte) => parte.type === 'hour')?.value) * 60 +
+        Number(partes.find((parte) => parte.type === 'minute')?.value);
+    };
+    const fechaLocal = (fecha: Date) => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(fecha);
+    const apertura = aperturaFecha.getUTCHours() * 60 + aperturaFecha.getUTCMinutes();
+    const cierre = cierreFecha.getUTCHours() * 60 + cierreFecha.getUTCMinutes();
+    const inicio = minutoDelDia(ingreso);
+    const fin = minutoDelDia(salida);
+    const duracion = Math.ceil((salida.getTime() - ingreso.getTime()) / 60_000);
+    const restante = apertura < cierre
+      ? inicio >= apertura && inicio < cierre ? cierre - inicio : -1
+      : inicio >= apertura ? 1440 - inicio + cierre : inicio < cierre ? cierre - inicio : -1;
+    return restante >= 0 && duracion <= restante && (apertura >= cierre || fechaLocal(ingreso) === fechaLocal(salida));
   }
 }
